@@ -90,14 +90,34 @@ bukan angka grader, perbandingan relatif yang dipakai):
     practice kit memang campuran smooth/medium/keras-minoritas)
 
 ## Repo
-- URL: PENDING
-- Commit kode: PENDING
-- HEAD final = commit STATUS.md di atas commit kode (agen utama submit
-  pakai HEAD lokal = remote).
-- About: PENDING
+- URL: https://github.com/rismzz/u-bryanphan-crack-128-big-numbers-fastest-python-7c7273eb
+  (PUBLIC, terverifikasi via gh repo view --json)
+- Commit kode: aa36b243c952f8c5ae12a2bdf93b7a52661364c9 (= remote saat bundle)
+- HEAD final = commit STATUS.md ini di atas commit kode (agen utama submit
+  pakai HEAD lokal = remote, verifikasi sebelum submit).
+- About terverifikasi: homepage
+  https://make.fun/bounty/u-bryanphan-crack-128-big-numbers-fastest-python-7c7273eb
+  + topic makefun (gh repo view --json sesudah set).
+- git ls-files: .makefun/owner.json, LICENSE, README.md, STATUS.md, main.py
+  (tidak ada kit/ atau __pycache__ ter-commit).
 
 ## Bundle & kit check
-- Bundle: PENDING
-- Kit check: PENDING
+- Kit terbaru diunduh di luar repo (/tmp/kit-crack128).
+- Bundle: ~/workspace/makefun/bundles/u-bryanphan-crack-128-big-numbers-fastest-python-7c7273eb-r1.tar.gz
+  (175272 byte, sha256 e8a2b41742c61e7d015bdcb7d1005e35550d132013e1312d7be66c521aaf9541;
+  2 sesi muse-app: koordinator 96a3e453 + builder cbb9c3b4)
+- --parent-session sesi utama 87f320fc DITOLAK kit (koordinator bukan spawn
+  main chat, pola yang sudah dikenal) -> remedy: --prompt-origin other
+  --prompt-via "main Muse chat via scheduled makefun-bounty-watch
+  coordinator" --prompt-file <instruksi tetap pengguna> --harness muse-app
+  --provider meta --model muse-spark-1.3 --effort default --mcp none
+  --system-prompt ~/workspace/system/system_prompt.md (uploaded).
+- Kit check (commit aa36b243 + bundle di atas): 16 pass, 1 FAIL, 5 skip,
+  5 at-submission. thinking_reproduces 99.3% (477/480), thinking_revised
+  8 pesan, transcripts_run_record PASS.
+- Satu-satunya FAIL: thinking_priced — 0 usage rows (baris usage builder
+  baru tertulis sesudah run selesai). Agen utama WAJIB re-bundle dengan
+  --muse-usage (SELECT usage rows agent_id koordinator+builder) lalu
+  kit check ulang sebelum submit. Tidak ada yang perlu dibangun ulang.
 
 SIAP SUBMIT — menunggu agen utama
