@@ -11,9 +11,13 @@ Pipeline (standard library only):
      composites remain, a second deeper batch trial-division stage pays
      for itself; otherwise the probe state is simply continued
   -> Pollard-Brent to completion.
-Reads N then N integers from stdin, writes one line of prime factors
-(non-decreasing, space separated) per integer to stdout.
+The grader runs one case per invocation: it reads the only file in
+/input (<id>.in: N then N integers) and writes one line of prime factors
+(non-decreasing, space separated) per integer to /output/<id>.out.
+When no /input case is present (the brief's sample check), it falls back
+to reading stdin and writing stdout.
 """
+import os
 import sys
 from math import gcd, isqrt, prod
 from itertools import compress
@@ -299,21 +303,25 @@ class Solver:
         # hard cases waste only a few milliseconds here.
         bound = 0
         if len(self.active) >= 8:
-            bound = 30000
+            bound = 1000
             self.td_stage(2, bound)
         # Fermat with a total-work budget across remaining composites.
         r = len(self.active)
         if r:
-            iters = 128 if r > 64 else 384 if r > 16 else 1024 if r > 4 else 2048
+            iters = 96 if r > 64 else 192 if r > 16 else 768 if r > 4 else 2048
             self.fermat_stage(set(self.active), iters)
-        # Probe up to three composites with resumable Brent rounds.  A
-        # medium factor while many composites remain justifies a deeper
-        # batch trial-division stage for the rest.
-        if len(self.active) >= 24 and bound < 1000000:
+        # Probe up to eight composites with resumable Brent rounds.  A
+        # deeper batch trial-division stage only pays when medium factors
+        # are common, not merely present: measured on the kit practice
+        # cases, triggering on a single medium factor lost ~10 ms against
+        # plain rho, while on clustered medium factors it saves ~35 ms.
+        # Probing is free when it does not trigger, because the Brent
+        # state is resumed later.
+        if len(self.active) >= 24:
             probed = 0
-            medium = None
+            medium = []
             for i in list(self.active):
-                if probed >= 3 or medium is not None:
+                if probed >= 8:
                     break
                 if i not in self.active:
                     continue
@@ -335,14 +343,28 @@ class Solver:
                 # while Pollard-Brent costs about 2.1 us * sqrt(p) per
                 # number, so the stage only pays for p up to ~450k.
                 if bound < p <= 450000:
-                    medium = p
-            if medium is not None and len(self.active) >= 16:
-                hi = min(900000, max(200000, medium * 9 // 5))
+                    medium.append(p)
+            # Decide from the probe sample: estimated rho time saved on
+            # the remaining medium-factor numbers versus estimated stage
+            # cost (both calibrated locally; see STATUS.md).  On the kit
+            # practice mix this correctly declines (saving ~19 ms versus
+            # cost ~35 ms); on clustered medium factors it triggers.
+            trigger = False
+            hi = 0
+            if len(medium) >= 3 and len(self.active) >= 24:
+                hi = min(900000, max(200000, max(medium) * 3 // 2))
+                avg_sqrt = sum(p ** 0.5 for p in medium) / len(medium)
+                est_medium = len(self.active) * len(medium) / probed
+                saving_ms = est_medium * 2.1 * avg_sqrt * 0.8 / 1000
+                cost_ms = (hi - bound) / 1000 * (
+                    0.04 + 0.00125 * len(self.active))
+                trigger = saving_ms > 0.85 * cost_ms
+            if trigger:
                 changed = self.td_stage(bound, hi)
                 bound = hi
                 if changed:
                     r = len(self.active)
-                    iters = 128 if r > 64 else 384 if r > 16 else 1024
+                    iters = 96 if r > 64 else 192 if r > 16 else 768
                     self.fermat_stage(changed, iters)
         # Finish everything left.
         for i in list(self.active):
@@ -352,7 +374,18 @@ class Solver:
 
 
 def main():
-    data = sys.stdin.buffer.read().split()
+    in_path = None
+    try:
+        names = [name for name in os.listdir("/input")
+                 if name.endswith(".in")]
+    except OSError:
+        names = []
+    if names:
+        in_path = "/input/" + names[0]
+        with open(in_path, "rb") as fh:
+            data = fh.read().split()
+    else:
+        data = sys.stdin.buffer.read().split()
     if not data:
         return
     count = int(data[0])
@@ -362,7 +395,13 @@ def main():
     for f in fac:
         f.sort()
         out.append(" ".join(map(str, f)))
-    sys.stdout.write("\n".join(out) + "\n")
+    text = "\n".join(out) + "\n"
+    if in_path is not None:
+        out_path = "/output/" + names[0][:-3] + ".out"
+        with open(out_path, "w") as fh:
+            fh.write(text)
+    else:
+        sys.stdout.write(text)
 
 
 if __name__ == "__main__":

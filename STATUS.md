@@ -5,9 +5,14 @@
 - Hadiah $2 top 3 ($1/$0.60/$0.40), gratis (entry_fee None), max_per_day 5
 - Tutup 2026-12-19T01:00:00Z (08:00 WIB), harness program/v1
 - Deliverables: main.py, LICENSE, .makefun/owner.json, bundle
-- Brief: baca N (1..128) lalu N integer X (2..2^62-1) dari stdin (/input/<id>.in
-  di-redirect harness), tulis N baris faktor prima non-decreasing ke stdout;
-  semua hidden case < 0.75s, CPU time terendah menang.
+- Brief: N (1..128) lalu N integer X (2..2^62-1); semua hidden case < 0.75s,
+  CPU time terendah menang.
+- IO GRADER (dari competition.yaml kit, BUKAN stdin): stdin ditutup dan
+  stdout tidak dibaca; program WAJIB membaca satu-satunya file /input/<id>.in
+  dan menulis /output/<id>.out, Python 3.13 `python3 -P -s main.py`,
+  stdlib-only, dijalankan 2x per case dan byte output harus identik
+  (solver deterministik). main.py mengimplementasikan itu, dengan fallback
+  stdin/stdout hanya bila tidak ada file /input/*.in (sample check brief).
 
 ## Desain (diukur, bukan asal)
 Pipeline stdlib-only di main.py:
@@ -19,19 +24,27 @@ Pipeline stdlib-only di main.py:
    gcd(chunk, produk semua residual komposit); chunk hit di-resolve via
    remainder tree atas product tree residual; faktor chunk dipecah rekursif
    dan tiap prima distinct dibagi habis dari residual.
-   Stage-1 selalu B=30000 bila komposit >=8 (biaya ~4ms lokal).
-4. Fermat terbatas adaptif (128 iter bila komposit >64; 384/1024/2048 untuk
+   Stage-1 selalu B=1000 bila komposit >=8.
+4. Fermat terbatas adaptif (96 iter bila komposit >64; 192/768/2048 untuk
    jumlah lebih kecil) — menangkap faktor berdekatan seperti sample
    1000000007 x 1000000009 dalam 1 iterasi.
-5. Pollard-Brent batch gcd m=128, state resumable. Probe maks 3 komposit
-   (round cap r<=1024): bila faktor medium p (30000 < p <= 450000) muncul
-   dan komposit tersisa >=16, jalankan TD stage-2 interval (30000, 1.8p]
-   (cap 900000) untuk sisanya; bila tidak, state probe dilanjutkan tanpa
-   iterasi terbuang.
+5. Pollard-Brent batch gcd m=128, state resumable. Probe 8 komposit
+   (round cap r<=1024): TD stage-2 hanya jalan bila model biaya-vs-saving
+   dari sampel probe bilang bayar — saving estimasi = (komposit tersisa x
+   fraksi medium terprobe) x 2.1us x rata-rata sqrt(p medium) x 0.8,
+   biaya estimasi = lebar interval/1000 x (0.04+0.00125xkomposit) ms,
+   trigger bila saving > 0.85xbiaya, p medium dibatasi <=450000,
+   hi=min(900000, max(200000, 1.5x p medium terbesar)).
    Alasan terukur: TD stage biaya ~0.23ms per 1000 lebar interval (128
-   residual), rho ~2.1us*sqrt(p) per angka; TD2 hanya bayar untuk p<=~450k.
-   TD membabi-buta ke 1e6 terukur RUGI pada skenario p~1e6 (186ms stage
-   vs rho total ~210ms) sehingga tidak dipakai.
+   residual), rho ~2.1us*sqrt(p) per angka. TD membabi-buta ke 1e6
+   terukur RUGI pada skenario p~1e6 (186ms stage vs rho total ~210ms);
+   trigger dari 1 faktor medium saja RUGI ~10-20ms pada practice kit
+   (faktor medium minoritas); model sampel menolak di practice
+   (saving ~19ms vs biaya ~35ms) dan trigger di cluster medium
+   (p~1e5: 61ms vs 94ms rho-saja; p~3e5: 113ms vs 145ms).
+   Varian dibandingkan head-to-head di p1/p2 kit + 7 skenario sintetik:
+   TD1=1000+TD2-model menang/seri di semua kecuali practice seri dengan
+   varian tanpa TD2 (p1 139ms, p2 123ms in-process).
 6. Brent sampai selesai, rekursi split, sort faktor.
 
 Pengukuran primitif lokal (VM shared lambat, Python 3.12.3; angka absolut
@@ -59,17 +72,22 @@ bukan angka grader, perbandingan relatif yang dipakai):
   terbesar di bawahnya, angka kecil. Plus kasus adversarial: strong
   pseudoprime 3825123056546413051, Carmichael, 2147483647^2,
   2147483647x2147483629, 3^39, 5^26, 999999937^2, primorial 37, 2^61-1.
-- Benchmark in-process (min 3x, tanpa startup; startup Python lokal ~52ms):
+- Contoh kit resmi PASS persis (diff kosong): ex1-brief, ex2-edges,
+  p1-practice (89 angka), p2-full (128 angka).
+- Benchmark in-process (min 3x, tanpa startup; startup Python lokal ~52ms,
+  grader Python 3.13 -P -s):
+  - p1-practice kit: 139ms; p2-full kit: 123ms
   - 128 prima 62-bit: 30ms
-  - 128 semiprime p~1e5: 63ms
-  - 128 semiprime p~3e5: 103ms (probe -> TD2)
-  - 128 semiprime p~1e6: 207ms (rho; TD2 terukur tidak bayar di sini)
-  - 128 faktor berdekatan ~1e9: 15ms (Fermat)
-  - 128 smooth: 23ms; 128 faktor kecil x prima besar: 30ms
-  - 128 acak 62-bit: 182ms; 128 campuran (prima/p~1e5/semiprime 25-bit): 317ms
-  - 32 semiprime keras 31-bit: 1486ms lokal (rho-bound; VM ini lambat —
+  - 128 semiprime p~1e5: 61ms (probe -> TD2)
+  - 128 semiprime p~3e5: 113ms (probe -> TD2)
+  - 128 semiprime p~1e6: 196ms (rho; TD2 terukur tidak bayar di sini)
+  - 128 faktor berdekatan ~1e9: 10ms (Fermat)
+  - 128 smooth: 18ms; 128 faktor kecil x prima besar: 27ms
+  - 128 acak 62-bit: 180ms; 128 campuran (prima/p~1e5/semiprime 25-bit): 304ms
+  - 32 semiprime keras 31-bit: 1477ms lokal (rho-bound; VM ini lambat —
     kasus sekeras ini untuk 128 angka tidak mungkin <0.75s di Python mana
-    pun, jadi hidden case diasumsikan campuran yang layak)
+    pun, jadi hidden case diasumsikan campuran yang layak; distribusi
+    practice kit memang campuran smooth/medium/keras-minoritas)
 
 ## Repo
 - URL: PENDING
